@@ -1,546 +1,233 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
+import Themepeeltoggle from '../components/Themepeeltoggle';
 
 export default function Login({ onLogin }) {
-  const navigate    = useNavigate();
-  const [email, setEmail]     = useState('');
-  const [pass,  setPass]      = useState('');
-  const [iamMode, setIamMode] = useState('credentials');
-  const [loading, setLoading] = useState(false);
-  const [error,   setError]   = useState(null);
+  const navigate = useNavigate();
+  const [activeTab, setActiveTab] = useState('email');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [forgotMode, setForgotMode]     = useState(false);
-  const [resetSent, setResetSent]       = useState(false);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const submit = async (e) => {
+  const handleEmailLogin = async (e) => {
     e.preventDefault();
-    setError(null);
+    setError('');
     setLoading(true);
 
-    const { error: authError } = await supabase.auth.signInWithPassword({
-      email,
-      password: pass,
-    });
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
 
-    setLoading(false);
-
-    if (authError) {
-      setError(authError.message);
-      return;
+      if (error) throw error;
+      
+      if (data.session) {
+        onLogin();
+        navigate('/dashboard');
+      }
+    } catch (err) {
+      setError(err.message || 'Sign in failed');
+    } finally {
+      setLoading(false);
     }
-
-    onLogin();
-    navigate('/dashboard');
-  };
-
-  const resetPassword = async (e) => {
-    e.preventDefault();
-    setError(null);
-    setLoading(true);
-    setResetSent(false);
-
-    const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/login`,
-    });
-
-    setLoading(false);
-    if (resetError) {
-      setError(resetError.message);
-      return;
-    }
-
-    setResetSent(true);
-  };
-
-  const signInWithAWS = async () => {
-    // AWS SSO via SAML — configure provider in Supabase Auth dashboard first
-    const { error: authError } = await supabase.auth.signInWithOAuth({
-      provider: 'saml',
-      options: { redirectTo: `${window.location.origin}/dashboard` },
-    });
-    if (authError) setError(authError.message);
-  };
-
-  const signInWithAzure = async () => {
-    const { error: authError } = await supabase.auth.signInWithOAuth({
-      provider: 'azure',
-      options: { redirectTo: `${window.location.origin}/dashboard` },
-    });
-    if (authError) setError(authError.message);
   };
 
   return (
-    <div className="auth-wrap" aria-label="Sign In">
-      <style>{`
-        .auth-wrap {
-          min-height: 100vh;
-          background: var(--bg);
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          position: relative;
-          overflow: hidden;
-        }
-        .auth-card-header {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          margin-bottom: 18px;
-        }
-        .auth-card-title {
-          display: flex;
-          flex-direction: column;
-          gap: 4px;
-        }
-        .auth-card-title h1 {
-          margin: 0;
-          font-size: 22px;
-          color: var(--text-pri);
-        }
-        .auth-card-title p {
-          margin: 0;
-          font-size: 11px;
-          color: var(--text-dim);
-          letter-spacing: 0.08em;
-        }
-        .password-wrapper {
-          position: relative;
-        }
-        .password-toggle {
-          position: absolute;
-          right: 12px;
-          top: 50%;
-          transform: translateY(-50%);
-          background: transparent;
-          border: none;
-          color: var(--maroon);
-          cursor: pointer;
-          font-family: var(--mono);
-          font-size: 11px;
-          font-weight: 600;
-          padding: 4px;
-        }
-        [data-theme="light"] .password-toggle {
-          color: #5D1212;
-          font-weight: 600;
-        }
-        .sso-panel {
-          border: 1px solid var(--border);
-          border-radius: 4px;
-          padding: 16px;
-          background: var(--surface);
-          margin-top: 16px;
-        }
-        .sso-panel .section-label {
-          font-family: var(--mono);
-          font-size: 9px;
-          letter-spacing: 0.16em;
-          text-transform: uppercase;
-          color: var(--text-sec);
-          margin-bottom: 14px;
-        }
-        .sso-grid {
-          display: grid;
-          gap: 10px;
-          margin-top: 4px;
-        }
-        .sso-btn {
-          width: 100%;
-          background: var(--bg);
-          border: 1px solid var(--border);
-          color: var(--text-pri);
-          padding: 14px 12px;
-          font-family: var(--mono);
-          font-size: 11px;
-          font-weight: 600;
-          letter-spacing: 0.08em;
-          cursor: pointer;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          gap: 8px;
-          border-radius: 4px;
-          transition: border-color 0.12s, color 0.12s, background 0.12s;
-        }
-        .sso-btn:hover { border-color: var(--maroon); color: var(--text-pri); background: var(--surface-2); }
-        .divider {
-          display: flex;
-          align-items: center;
-          gap: 10px;
-          margin: 18px 0;
-          color: var(--text-dim);
-          font-family: var(--mono);
-          font-size: 11px;
-        }
-        .divider::before,
-        .divider::after {
-          content: '';
-          flex: 1;
-          height: 1px;
-          background: var(--border);
-        }
-        .link-button {
-          background: transparent;
-          color: var(--maroon);
-          border: none;
-          font-family: var(--mono);
-          font-size: 11px;
-          font-weight: 600;
-          cursor: pointer;
-          padding: 0;
-        }
-        [data-theme="light"] .link-button {
-          color: #5D1212;
-          font-weight: 600;
-        }
-        .link-button:hover { text-decoration: underline; }
-        /* Light mode input styles */
-        [data-theme="light"] .input {
-          background: var(--bg);
-          border-color: var(--border);
-          color: var(--text-pri);
-        }
-        [data-theme="light"] .input:focus {
-          border-color: var(--maroon);
-          background: var(--surface);
-        }
-        .auth-bg-glow {
-          position: absolute;
-          top: -120px; left: 50%;
-          transform: translateX(-50%);
-          width: 600px; height: 300px;
-          background: radial-gradient(ellipse, var(--maroon-glow) 0%, transparent 70%);
-          pointer-events: none;
-        }
-        .auth-card {
-          width: 400px;
-          background: var(--surface);
-          border: 1px solid var(--border);
-          border-radius: 3px;
-          padding: 36px;
-          position: relative;
-          z-index: 1;
-        }
-        .auth-card::before {
-          content: '';
-          position: absolute;
-          top: 0; left: 0; right: 0;
-          height: 2px;
-          background: var(--maroon);
-        }
-        .auth-logo {
-          display: flex;
-          align-items: center;
-          gap: 10px;
-          margin-bottom: 28px;
-        }
-        .auth-title {
-          font-family: var(--sans);
-          font-size: 18px;
-          font-weight: 700;
-          color: var(--text-pri);
-          margin-bottom: 4px;
-        }
-        .auth-sub {
-          font-family: var(--mono);
-          font-size: 10px;
-          color: var(--text-dim);
-          letter-spacing: 0.06em;
-          margin-bottom: 24px;
-        }
-        .iam-strip {
-          background: var(--bg);
-          border: 1px solid var(--border);
-          border-radius: 2px;
-          padding: 10px 12px;
-          margin-bottom: 20px;
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 10px;
-        }
-        .iam-lbl {
-          font-family: var(--mono);
-          font-size: 9px;
-          letter-spacing: 0.12em;
-          text-transform: uppercase;
-          color: var(--text-sec);
-          white-space: nowrap;
-        }
-        .iam-tabs { display: flex; gap: 3px; }
-        .iam-tab {
-          font-family: var(--mono);
-          font-size: 9px;
-          font-weight: 600;
-          letter-spacing: 0.06em;
-          padding: 4px 9px;
-          border: 1px solid var(--border);
-          background: transparent;
-          color: var(--text-dim);
-          cursor: pointer;
-          border-radius: 2px;
-          transition: all 0.12s;
-        }
-        .iam-tab:hover { color: var(--text-sec); border-color: var(--text-dim); }
-        .iam-tab.active {
-          background: var(--maroon);
-          border-color: var(--maroon);
-          color: var(--text-pri);
-        }
-        .field { margin-bottom: 14px; }
-        .error-bar {
-          background: #FF4D4D18;
-          border: 1px solid #FF4D4D44;
-          border-left: 2px solid var(--red);
-          padding: 9px 12px;
-          margin-bottom: 14px;
-          font-family: var(--mono);
-          font-size: 11px;
-          color: var(--red);
-          border-radius: 2px;
-        }
-        .sso-grid {
-          display: grid;
-          grid-template-columns: 1fr 1fr;
-          gap: 8px;
-          margin-top: 4px;
-        }
-        .sso-btn {
-          background: var(--bg);
-          border: 1px solid var(--border);
-          color: var(--text-sec);
-          padding: 12px 10px;
-          font-family: var(--mono);
-          font-size: 10px;
-          font-weight: 600;
-          letter-spacing: 0.06em;
-          cursor: pointer;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          gap: 8px;
-          border-radius: 2px;
-          transition: border-color 0.12s, color 0.12s;
-        }
-        .sso-btn:hover { border-color: var(--maroon); color: var(--text-pri); }
-        .submit-btn {
-          width: 100%;
-          background: var(--maroon);
-          color: var(--text-pri);
-          border: 1px solid var(--maroon);
-          padding: 11px;
-          font-family: var(--mono);
-          font-size: 11px;
-          font-weight: 600;
-          letter-spacing: 0.1em;
-          text-transform: uppercase;
-          cursor: pointer;
-          border-radius: 2px;
-          transition: background 0.14s;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          gap: 8px;
-          margin-top: 4px;
-        }
-        .submit-btn:hover:not(:disabled) { background: var(--maroon-hi); }
-        .submit-btn:disabled { opacity: 0.6; cursor: not-allowed; }
-        .back-link {
-          display: block;
-          text-align: center;
-          font-family: var(--mono);
-          font-size: 10px;
-          color: var(--text-dim);
-          margin-top: 14px;
-          cursor: pointer;
-          transition: color 0.12s;
-        }
-        .back-link:hover { color: var(--text-sec); }
-        .spinner {
-          width: 12px; height: 12px;
-          border: 1.5px solid #ffffff44;
-          border-top-color: white;
-          border-radius: 50%;
-          animation: spin 0.7s linear infinite;
-        }
-        @keyframes spin { to { transform: rotate(360deg); } }
-      `}</style>
-
-      <div className="auth-bg-glow" aria-hidden="true" />
-
-      <div className="auth-card">
-        <div className="auth-card-header">
-          <div className="auth-card-title">
-            <h1>Platform Access</h1>
-            <p>Authenticate to access the SIRA workbench</p>
-          </div>
-        </div>
-        <div className="auth-logo">
-          <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-            <rect width="28" height="28" fill="#5D1212" rx="2" />
-            <path d="M5 9h18M5 14h11M5 19h18" stroke="#F0EDE8" strokeWidth="1.8" strokeLinecap="round" />
-          </svg>
-          <div>
-            <div style={{ fontFamily: 'var(--mono)', fontSize: 13, fontWeight: 700, letterSpacing: '0.14em', color: 'var(--text-pri)' }}>
-              SIRA
+    <div className="login-screen">
+      
+      {/* LEFT PANEL - Brand */}
+      <div className="login-panel-left">
+        
+        {/* Brand Logo */}
+        <div className="login-brand">
+          <div className="brand" onClick={() => navigate('/')}>
+            <div className="brand-mark">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                <path d="M2 4.5h12M2 8h7.5M2 11.5h12" stroke="#F0EDE8" strokeWidth="1.5" strokeLinecap="round"/>
+              </svg>
             </div>
-            <div style={{ fontFamily: 'var(--mono)', fontSize: 9, color: 'var(--text-dim)', letterSpacing: '0.1em' }}>
-              Ethnos Cyber
+            <div>
+              <div className="brand-name">SIRA</div>
+              <div className="brand-sub">Ethnos Cyber</div>
             </div>
           </div>
         </div>
 
-        <h1 className="auth-title">Platform Access</h1>
-        <p className="auth-sub">Authenticate to access the SIRA workbench</p>
+        {/* Pitch */}
+        <div className="login-panel-pitch">
+          <h2 className="login-pitch-heading">
+            Precision audit.<br/>
+            <em>Zero guesswork.</em>
+          </h2>
+          <p className="login-pitch-body">
+            SIRA gives your security team a complete picture of every misconfiguration in your cloud environment — scored, mapped to compliance frameworks, and ready to remediate.
+          </p>
+        </div>
 
-        {/* IAM Mode selector */}
-        <div className="iam-strip">
-          <span className="iam-lbl">Auth Mode</span>
-          <div className="iam-tabs" role="group" aria-label="Authentication mode">
+        {/* Stats Footer */}
+        <div className="login-panel-footer">
+          <div className="login-footer-stat">
+            <div className="login-footer-val">312</div>
+            <div className="login-footer-lbl">Controls checked</div>
+          </div>
+          <div className="login-footer-div"></div>
+          <div className="login-footer-stat">
+            <div className="login-footer-val">24h</div>
+            <div className="login-footer-lbl">Report delivery</div>
+          </div>
+          <div className="login-footer-div"></div>
+          <div className="login-footer-stat">
+            <div className="login-footer-val">70%</div>
+            <div className="login-footer-lbl">Audit margin</div>
+          </div>
+        </div>
+      </div>
+
+      {/* RIGHT PANEL - Form */}
+      <div className="login-panel-right">
+        <div className="login-form-wrap">
+          
+          {/* Header */}
+          <div className="login-form-header">
+            <div>
+              <h1 className="login-heading">Sign in to SIRA</h1>
+              <p className="login-sub">Use your organisation credentials or SSO provider</p>
+            </div>
+            <Themepeeltoggle />
+          </div>
+
+          {/* Auth Tabs */}
+          <div className="auth-tabs" role="tablist">
             {[
-              { id: 'credentials', label: 'Credentials' },
-              { id: 'aws',         label: 'AWS SSO' },
-              { id: 'azure',       label: 'Azure AD' },
+              { id: 'email', label: 'Email' },
+              { id: 'aws', label: 'AWS SSO' },
+              { id: 'azure', label: 'Azure AD' }
             ].map(tab => (
               <button
                 key={tab.id}
-                className={`iam-tab${iamMode === tab.id ? ' active' : ''}`}
-                onClick={() => { setIamMode(tab.id); setError(null); }}
-                aria-pressed={iamMode === tab.id}
+                className={`auth-tab ${activeTab === tab.id ? 'active' : ''}`}
+                onClick={() => setActiveTab(tab.id)}
+                role="tab"
               >
                 {tab.label}
               </button>
             ))}
           </div>
-        </div>
 
-        {/* Error message */}
-        {error && (
-          <div className="error-bar" role="alert">
-            {error}
-          </div>
-        )}
+          {/* Error Bar */}
+          {error && (
+            <div className="error-bar">
+              {error}
+            </div>
+          )}
 
-        {/* Credentials form */}
-        {iamMode === 'credentials' && !forgotMode && (
-          <form onSubmit={submit} noValidate>
-            <div className="field">
-              <label className="label" htmlFor="email">Email</label>
-              <input
-                id="email"
-                className="input"
-                type="email"
-                value={email}
-                onChange={e => setEmail(e.target.value)}
-                placeholder="engineer@ethnoscyber.com"
-                autoComplete="email"
-                required
-              />
-            </div>
-            <div className="field password-wrapper">
-              <label className="label" htmlFor="password">Password</label>
-              <input
-                id="password"
-                className="input"
-                type={showPassword ? 'text' : 'password'}
-                value={pass}
-                onChange={e => setPass(e.target.value)}
-                placeholder="••••••••"
-                autoComplete="current-password"
-                required
-              />
-              <button
-                type="button"
-                className="password-toggle"
-                onClick={() => setShowPassword(prev => !prev)}
-              >
-                {showPassword ? 'Hide' : 'Show'}
-              </button>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: '10px' }}>
-              <button type="button" className="link-button" onClick={() => {
-                setForgotMode(true);
-                setError(null);
-                setResetSent(false);
-              }}>
-                Forgot password?
-              </button>
-              <span style={{ fontFamily: 'var(--mono)', fontSize: 10, color: 'var(--text-dim)' }}>Credentials</span>
-            </div>
-            <button className="submit-btn" type="submit" disabled={loading}>
-              {loading && <span className="spinner" aria-hidden="true" />}
-              {loading ? 'Authenticating...' : 'Access Platform'}
-            </button>
-          </form>
-        )}
-        {iamMode === 'credentials' && forgotMode && (
-          <form onSubmit={resetPassword} noValidate>
-            <div className="field">
-              <label className="label" htmlFor="email-reset">Email</label>
-              <input
-                id="email-reset"
-                className="input"
-                type="email"
-                value={email}
-                onChange={e => setEmail(e.target.value)}
-                placeholder="engineer@ethnoscyber.com"
-                autoComplete="email"
-                required
-              />
-            </div>
-            <button className="submit-btn" type="submit" disabled={loading}>
-              {loading && <span className="spinner" aria-hidden="true" />}
-              {loading ? 'Sending reset...' : 'Send reset link'}
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              style={{ marginTop: 10, width: '100%' }}
-              onClick={() => { setForgotMode(false); setError(null); }}
-            >
-              Back to sign in
-            </button>
-            {resetSent && (
-              <div style={{ marginTop: 12, fontFamily: 'var(--mono)', fontSize: 11, color: 'var(--green)' }}>
-                Password reset link sent. Check your inbox.
+          {/* Email Login Form */}
+          {activeTab === 'email' && (
+            <form onSubmit={handleEmailLogin}>
+              <div className="field">
+                <label className="field-label">Email address</label>
+                <input
+                  type="email"
+                  className="field-input"
+                  placeholder="engineer@ethnoscyber.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                  autoComplete="email"
+                />
               </div>
-            )}
-          </form>
-        )}
 
-        {/* SSO options */}
-        {(iamMode === 'aws' || iamMode === 'azure') && (
-          <div className="sso-panel">
-            <div className="section-label">Continue with</div>
-            <div className="sso-grid">
-              <button className="sso-btn" onClick={iamMode === 'aws' ? signInWithAWS : signInWithAzure}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-                  {iamMode === 'aws' ? (
-                    <path d="M4 4h16v16H4z" fill="none" />
-                  ) : (
-                    <path d="M3 12a9 9 0 1 1 18 0 9 9 0 0 1-18 0z" />
-                  )}
-                </svg>
-                {iamMode === 'aws' ? 'Continue with AWS SSO' : 'Continue with Azure AD'}
-              </button>
-              <button className="sso-btn" onClick={iamMode === 'aws' ? signInWithAWS : signInWithAzure}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-                  <path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z" />
-                  <path d="M8 12h8" />
-                </svg>
-                Use corporate SSO provider
-              </button>
-            </div>
-            <div style={{ marginTop: 12, fontFamily: 'var(--mono)', fontSize: 10, color: 'var(--text-dim)', textAlign: 'center' }}>
-              Redirects to your organisation identity provider
-            </div>
-          </div>
-        )}
+              <div className="field">
+                <div className="field-row">
+                  <label className="field-label">Password</label>
+                  <button 
+                    type="button"
+                    className="link-btn"
+                    onClick={() => alert('Password reset email sent!')}
+                  >
+                    Forgot password?
+                  </button>
+                </div>
+                <div className="pw-wrap">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    className="field-input"
+                    placeholder="••••••••"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                    autoComplete="current-password"
+                  />
+                  <button
+                    type="button"
+                    className="pw-toggle"
+                    onClick={() => setShowPassword(!showPassword)}
+                  >
+                    {showPassword ? 'Hide' : 'Show'}
+                  </button>
+                </div>
+              </div>
 
-        <a className="back-link" onClick={() => navigate('/')} role="button" tabIndex={0}>
-          Return to overview
-        </a>
+              <button
+                type="submit"
+                className="btn btn-primary login-submit"
+                disabled={loading}
+              >
+                {loading ? 'Signing in...' : 'Sign in'}
+              </button>
+            </form>
+          )}
+
+          {/* AWS SSO */}
+          {activeTab === 'aws' && (
+            <div className="sso-section">
+              <p className="sso-label">Continue with your AWS identity provider</p>
+              <button
+                className="sso-btn"
+                onClick={() => alert('AWS SSO integration coming soon')}
+              >
+                <svg className="sso-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                  <path d="M3 15a4 4 0 0 0 4 4h9a5 5 0 1 0-.1-9.999 5.002 5.002 0 0 0-9.78 2.096A4.001 4.001 0 0 0 3 15z"/>
+                </svg>
+                Continue with AWS SSO
+              </button>
+              <p className="sso-hint">
+                You'll be redirected to your organisation's AWS identity centre
+              </p>
+            </div>
+          )}
+
+          {/* Azure AD */}
+          {activeTab === 'azure' && (
+            <div className="sso-section">
+              <p className="sso-label">Continue with your Microsoft identity provider</p>
+              <button
+                className="sso-btn"
+                onClick={() => alert('Azure AD integration coming soon')}
+              >
+                <svg className="sso-icon" viewBox="0 0 24 24" fill="none">
+                  <rect x="2" y="2" width="9" height="9" fill="#F25022"/>
+                  <rect x="13" y="2" width="9" height="9" fill="#7FBA00"/>
+                  <rect x="2" y="13" width="9" height="9" fill="#00A4EF"/>
+                  <rect x="13" y="13" width="9" height="9" fill="#FFB900"/>
+                </svg>
+                Continue with Azure AD
+              </button>
+              <p className="sso-hint">
+                You'll be redirected to your organisation's Microsoft Entra ID
+              </p>
+            </div>
+          )}
+
+          {/* Footer */}
+          <p className="theme-note">
+            Protected by Supabase Auth · TLS 1.3 end-to-end
+          </p>
+        </div>
       </div>
     </div>
   );

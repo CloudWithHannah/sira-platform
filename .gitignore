@@ -1,10 +1,10 @@
 
 # Never commit credentials or secrets
-.env
-.env.local
-.env.development
-.env.production
-.env.*.local
+*.env
+*.env.local
+*.env.development
+*.env.production
+*.env.*.local
 
 # AWS credentials
 .aws/

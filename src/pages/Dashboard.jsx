@@ -1,178 +1,276 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import ThemeToggleAnimated from '../components/ThemeToggleAnimated';
-
-const METRICS = [
-  { label: 'Risk Score',       val: '68',  unit: '/100', cls: 'red',   delta: '+4 since last scan' },
-  { label: 'Critical Findings',val: '12',  unit: '',     cls: 'red',   delta: '3 new this week' },
-  { label: 'Controls Passed',  val: '265', unit: '',     cls: 'green', delta: '312 total checked' },
-  { label: 'NDPR Violations',  val: '4',   unit: '',     cls: 'amber', delta: '2 unresolved' },
-];
-
-const RECENT_FINDINGS = [
-  { id: 'F-0041', sev: 'CRITICAL', resource: 's3://client-uploads-prod',    title: 'S3 bucket publicly accessible',      assigned: 'A. Eze',     conflict: false },
-  { id: 'F-0040', sev: 'CRITICAL', resource: 'lambda:fn-payment-processor', title: 'Environment variable SECRET_KEY exposed', assigned: null,     conflict: false },
-  { id: 'F-0039', sev: 'HIGH',     resource: 'sg-0a1b2c3d',                 title: '0.0.0.0/0 ingress on port 22',       assigned: 'B. Okonkwo', conflict: true  },
-  { id: 'F-0038', sev: 'HIGH',     resource: 'rds:db-prod-01',              title: 'RDS snapshot set to public',         assigned: 'A. Eze',     conflict: false },
-  { id: 'F-0037', sev: 'HIGH',     resource: 'iam::root',                   title: '3 IAM users without MFA enabled',    assigned: null,         conflict: false },
-  { id: 'F-0036', sev: 'MEDIUM',   resource: 'guardduty::eu-west-1',        title: '14 GuardDuty findings unresolved',   assigned: 'C. Nwosu',   conflict: false },
-];
-
-const SCAN_STATUS = [
-  { name: 'ScoutSuite',   pct: 100, status: 'Complete',   ok: true  },
-  { name: 'Prowler',      pct: 100, status: 'Complete',   ok: true  },
-  { name: 'CloudMapper',  pct: 68,  status: 'Running',    ok: true  },
-  { name: 'Report Gen',   pct: 0,   status: 'Queued',     ok: false },
-];
+import { supabase } from '../lib/supabase';
+import HubShell from '../components/Hubshell';
+import OnboardClientModal from '../components/OnboardClientModal';
 
 export default function Dashboard() {
   const navigate = useNavigate();
+  const [clients, setClients] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [filter, setFilter] = useState('all');
+  const [showOnboardModal, setShowOnboardModal] = useState(false);
 
-  const handleExport = () => {
-    window.print();
+  useEffect(() => {
+    fetchClients();
+  }, []);
+
+  const fetchClients = async () => {
+    setLoading(true);
+    try {
+      const { data, error } = await supabase
+        .from('clients')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (error) throw error;
+      setClients(data || []);
+    } catch (error) {
+      console.error('Error fetching clients:', error);
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleRunScan = () => {
-    navigate('/new-audit');
+  const getGreeting = () => {
+    const h = new Date().getHours();
+    if (h < 12) return 'Good morning';
+    if (h < 17) return 'Good afternoon';
+    return 'Good evening';
+  };
+
+  const getCurrentDate = () =>
+    new Date().toLocaleDateString('en-GB', {
+      weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
+    }).toUpperCase();
+
+  const filteredClients = clients.filter(client => {
+    switch (filter) {
+      case 'active':    return client.status === 'active';
+      case 'critical':  return client.status === 'active' && (client.critical_findings || 0) > 0;
+      case 'reporting': return client.current_phase === 5;
+      default:          return true;
+    }
+  });
+
+  const stats = {
+    activeEngagements: clients.filter(c => c.status === 'active').length,
+    criticalTotal: clients.reduce((s, c) => s + (c.critical_findings || 0), 0),
+    reportsDue: clients.filter(c => c.current_phase === 5).length,
+    finalPhase: clients.filter(c => c.current_phase === 5).length,
+    assignedToYou: 12,
+  };
+
+  const getRiskClass = (score) => {
+    if (!score) return '';
+    if (score >= 55) return 'risk-high';
+    if (score >= 40) return 'risk-medium';
+    return 'risk-low';
+  };
+
+  const getRiskLabel = (score) => {
+    if (!score) return null;
+    if (score >= 55) return `${score} HIGH`;
+    if (score >= 40) return `${score} MED`;
+    return `${score} LOW`;
+  };
+
+  const getPhaseLabel = (phase) => {
+    const phases = { 1:'Onboarding', 2:'Discovery', 3:'Manual Review', 4:'DR Testing', 5:'Reporting' };
+    return phases[phase] || 'Onboarding';
+  };
+
+  const getEngineers = (count) => {
+    const pool = [
+      { initials: 'AE', color: '#6B1515' },
+      { initials: 'BO', color: '#1A4A5D' },
+      { initials: 'CN', color: '#1A5D2A' },
+      { initials: 'MI', color: '#4A3D1A' },
+    ];
+    return pool.slice(0, Math.min(count, 4));
+  };
+
+  const isDeadlineSoon = (deadline) => {
+    if (!deadline) return false;
+    return Math.ceil((new Date(deadline) - new Date()) / 86400000) <= 14;
   };
 
   return (
-    <>
-      {/* Topbar */}
-      <div className="topbar">
-        <div className="topbar-title">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--text-dim)" strokeWidth="1.4" aria-hidden="true">
-            <path d="M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z" />
-          </svg>
-          Dashboard
-          <span className="badge badge-live">
-            <span className="dot dot-green" />
-            LIVE
-          </span>
+    <HubShell>
+      {/* Header */}
+      <div className="hub-header">
+        <div className="hub-greeting">
+          {getGreeting()}, <em>Hannah.</em>
         </div>
-        <div className="topbar-right">
-          <button className="btn btn-ghost btn-sm" onClick={handleExport}>Export PDF</button>
-          <button className="btn btn-primary btn-sm" onClick={handleRunScan}>Run New Scan</button>
-          <ThemeToggleAnimated />
+        <div className="hub-date">{getCurrentDate()}</div>
+
+        {/* Stats */}
+        <div className="hub-stats">
+          <div className="hub-stat">
+            <div className="hub-stat-val">{stats.activeEngagements}</div>
+            <div className="hub-stat-lbl">Active engagements</div>
+          </div>
+          <div className="hub-stat">
+            <div className={`hub-stat-val ${stats.criticalTotal > 0 ? 'red' : ''}`}>{stats.criticalTotal}</div>
+            <div className="hub-stat-lbl">Critical findings (all clients)</div>
+          </div>
+          <div className="hub-stat">
+            <div className={`hub-stat-val ${stats.reportsDue > 0 ? 'amber' : ''}`}>{stats.reportsDue}</div>
+            <div className="hub-stat-lbl">Reports due this week</div>
+          </div>
+          <div className="hub-stat">
+            <div className={`hub-stat-val ${stats.finalPhase > 0 ? 'green' : ''}`}>{stats.finalPhase}</div>
+            <div className="hub-stat-lbl">Engagements in final phase</div>
+          </div>
+          <div className="hub-stat">
+            <div className="hub-stat-val">{stats.assignedToYou}</div>
+            <div className="hub-stat-lbl">Findings assigned to you</div>
+          </div>
         </div>
       </div>
 
-      <div className="page">
-        {/* Metrics */}
-        <div className="metric-grid">
-          {METRICS.map(m => (
-            <div className="metric-card" key={m.label}>
-              <div className="metric-label">{m.label}</div>
-              <div className={`metric-val ${m.cls}`}>
-                {m.val}
-                {m.unit && <span style={{ fontSize: 14, fontWeight: 400, color: 'var(--text-dim)' }}>{m.unit}</span>}
-              </div>
-              <div className="metric-delta">
-                <span className="dot dot-dim" />
-                {m.delta}
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Two column layout */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: 12 }}>
-
-          {/* Recent findings */}
-          <div className="panel">
-            <div className="panel-hd">
-              <span className="panel-title">Recent Findings</span>
-              <button className="btn btn-ghost btn-sm">View All</button>
-            </div>
-            <table className="sira-table">
-              <thead>
-                <tr>
-                  <th>ID</th>
-                  <th>Severity</th>
-                  <th>Finding</th>
-                  <th>Resource</th>
-                  <th>Assigned</th>
-                </tr>
-              </thead>
-              <tbody>
-                {RECENT_FINDINGS.map(f => (
-                  <tr key={f.id}>
-                    <td className="mono" style={{ color: 'var(--text-dim)' }}>{f.id}</td>
-                    <td><span className={`sev sev-${f.sev}`}>{f.sev}</span></td>
-                    <td className="pri">
-                      {f.title}
-                      {f.conflict && (
-                        <span className="badge badge-conflict" style={{ marginLeft: 6 }}>
-                          CONFLICT
-                        </span>
-                      )}
-                    </td>
-                    <td className="mono" style={{ fontSize: 10 }}>{f.resource}</td>
-                    <td style={{ color: f.assigned ? 'var(--text-sec)' : 'var(--text-dim)', fontSize: 11 }}>
-                      {f.assigned ?? 'Unassigned'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      {/* Controls */}
+      <div className="hub-controls">
+        <div className="hub-controls-left">
+          <span className="hub-section-title">Client engagements</span>
+          <div className="filter-tabs">
+            {[
+              { id: 'all',       label: 'All' },
+              { id: 'active',    label: 'Active' },
+              { id: 'critical',  label: 'Critical' },
+              { id: 'reporting', label: 'Reporting' },
+            ].map(tab => (
+              <button
+                key={tab.id}
+                className={`filter-tab ${filter === tab.id ? 'active' : ''}`}
+                onClick={() => setFilter(tab.id)}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
+        </div>
+        <button
+          className="btn btn-primary btn-sm"
+          onClick={() => setShowOnboardModal(true)}
+          style={{ fontSize: '11px' }}
+        >
+          + New engagement
+        </button>
+      </div>
 
-          {/* Scan status */}
-          <div className="panel">
-            <div className="panel-hd">
-              <span className="panel-title">Scan Status</span>
-              <span style={{ fontFamily: 'var(--mono)', fontSize: 9, color: 'var(--text-dim)' }}>
-                af-south-1
-              </span>
-            </div>
-            <div style={{ padding: '8px 0' }}>
-              {SCAN_STATUS.map(s => (
-                <div key={s.name} style={{ padding: '10px 16px', borderBottom: '1px solid var(--border-dim)' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 7 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span className={`dot dot-${s.pct === 100 ? 'green' : s.pct > 0 ? 'amber' : 'dim'}`} />
-                      <span style={{ fontSize: 12, color: 'var(--text-pri)', fontWeight: 500 }}>{s.name}</span>
+      {/* Cards grid */}
+      <div className="engagements-grid">
+        {loading ? (
+          <div className="eng-loading">Loading engagements…</div>
+        ) : (
+          <>
+            {filteredClients.map(client => {
+              const engineers = getEngineers(client.engineers_assigned || 0);
+              const deadlineSoon = isDeadlineSoon(client.deadline);
+              const isUrgent = (client.critical_findings || 0) > 0;
+              const riskLabel = getRiskLabel(client.risk_score);
+
+              return (
+                <div
+                  key={client.id}
+                  className={`eng-card ${isUrgent ? 'urgent' : ''}`}
+                  onClick={() => navigate(`/client/${client.id}`)}
+                >
+                  <div className="eng-card-stripe" style={{ background: client.brand_color || 'var(--maroon)' }} />
+
+                  <div className="eng-card-head">
+                    <div className="eng-client-id">
+                      <div className="eng-color-chip" style={{ background: client.brand_color || 'var(--maroon)' }} />
+                      <div>
+                        <div className="eng-client-name">{client.client_name}</div>
+                        <div className="eng-client-sector">{client.sector || 'Finance'}</div>
+                      </div>
                     </div>
-                    <span style={{ fontFamily: 'var(--mono)', fontSize: 10, color: 'var(--text-dim)' }}>
-                      {s.status}
+                    {riskLabel && (
+                      <div className={`eng-risk-pill ${getRiskClass(client.risk_score)}`}>
+                        {riskLabel}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="eng-card-body">
+                    <div className="eng-phase-row">
+                      <div className="eng-phase-dots">
+                        {[1,2,3,4,5].map(phase => {
+                          const cur = client.current_phase || 1;
+                          return (
+                            <div
+                              key={phase}
+                              className={`eng-phase-dot ${phase < cur ? 'done' : phase === cur ? 'active' : ''}`}
+                            />
+                          );
+                        })}
+                      </div>
+                      <span className="eng-phase-label">
+                        Phase {client.current_phase || 1} — {getPhaseLabel(client.current_phase || 1)}
+                      </span>
+                    </div>
+
+                    <div className="eng-mini-metrics">
+                      <div className="eng-mini-m">
+                        <div className="eng-mini-val" style={{ color: (client.critical_findings||0) > 0 ? 'var(--red)' : 'var(--green)' }}>
+                          {client.critical_findings || 0}
+                        </div>
+                        <div className="eng-mini-lbl">Critical</div>
+                      </div>
+                      <div className="eng-mini-m">
+                        <div className="eng-mini-val" style={{ color: 'var(--amber)' }}>
+                          {client.high_findings || 0}
+                        </div>
+                        <div className="eng-mini-lbl">High</div>
+                      </div>
+                      <div className="eng-mini-m">
+                        <div className="eng-mini-val" style={{ color: 'var(--green)' }}>
+                          {client.passed_controls || 0}
+                        </div>
+                        <div className="eng-mini-lbl">Passed</div>
+                      </div>
+                      <div className="eng-mini-m">
+                        <div className="eng-mini-val" style={{ color: (client.ndpr_violations||0) > 0 ? 'var(--amber)' : 'var(--green)' }}>
+                          {client.ndpr_violations || 0}
+                        </div>
+                        <div className="eng-mini-lbl">NDPR</div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="eng-card-footer">
+                    <div className="eng-engineer-row">
+                      {engineers.map((eng, i) => (
+                        <div key={i} className="eng-avatar-sm" style={{ background: eng.color }}>
+                          {eng.initials}
+                        </div>
+                      ))}
+                    </div>
+                    <span className={`eng-deadline ${deadlineSoon ? 'soon' : ''}`}>
+                      {client.deadline
+                        ? `Due ${new Date(client.deadline).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
+                        : 'No deadline'}
                     </span>
                   </div>
-                  <div style={{ height: 3, background: 'var(--border)', borderRadius: 2, overflow: 'hidden' }}>
-                    <div style={{
-                      height: '100%',
-                      width: `${s.pct}%`,
-                      background: s.pct === 100 ? 'var(--green)' : s.pct > 0 ? 'var(--maroon)' : 'transparent',
-                      transition: 'width 0.4s ease',
-                    }} />
-                  </div>
                 </div>
-              ))}
+              );
+            })}
+
+            <div className="eng-card-new" onClick={() => setShowOnboardModal(true)}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--text-3)" strokeWidth="1.5" strokeLinecap="round">
+                <path d="M12 5v14M5 12h14"/>
+              </svg>
+              <span className="eng-card-new-label">New engagement</span>
             </div>
-            {/* Quick risk breakdown */}
-            <div style={{ padding: '12px 16px', borderTop: '1px solid var(--border)' }}>
-              <div className="panel-title" style={{ marginBottom: 10 }}>Risk Breakdown</div>
-              {[
-                { lbl: 'CRITICAL', count: 12, color: 'var(--red)',   w: 38 },
-                { lbl: 'HIGH',     count: 18, color: 'var(--amber)', w: 58 },
-                { lbl: 'MEDIUM',   count: 34, color: 'var(--blue)',  w: 78 },
-                { lbl: 'LOW',      count: 47, color: 'var(--text-dim)', w: 100 },
-              ].map(r => (
-                <div key={r.lbl} style={{ marginBottom: 8 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 3 }}>
-                    <span style={{ fontFamily: 'var(--mono)', fontSize: 9, color: 'var(--text-dim)', letterSpacing: '0.1em' }}>
-                      {r.lbl}
-                    </span>
-                    <span style={{ fontFamily: 'var(--mono)', fontSize: 10, color: r.color }}>{r.count}</span>
-                  </div>
-                  <div style={{ height: 2, background: 'var(--border)', borderRadius: 1 }}>
-                    <div style={{ height: '100%', width: `${r.w}%`, background: r.color, opacity: 0.7 }} />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
+          </>
+        )}
       </div>
-    </>
+
+      <OnboardClientModal
+        isOpen={showOnboardModal}
+        onClose={() => { setShowOnboardModal(false); fetchClients(); }}
+      />
+    </HubShell>
   );
 }

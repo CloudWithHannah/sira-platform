@@ -70,3 +70,16 @@ export default function ForgotPasswordModal({ isOpen, onClose }) {
     </div>
   );
 }
+
+// In ForgotPasswordModal.jsx
+const handleForgotPassword = async (email) => {
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: `${window.location.origin}/reset-password`,
+  });
+  
+  if (error) {
+    alert('Error sending reset link');
+  } else {
+    alert('Check your email for a password reset link');
+  }
+};
